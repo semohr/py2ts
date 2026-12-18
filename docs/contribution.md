@@ -4,7 +4,7 @@ Thank you for your interest in contributing to our project! Please follow these 
 
 ## Prerequisites
 
-- Python 3.10 or higher
+- Python 3.11 or higher
 - Git
 - [uv](https://docs.astral.sh/uv/) (Python package manager)
 

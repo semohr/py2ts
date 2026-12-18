@@ -15,6 +15,7 @@ from typing import (
     Annotated,
     Any,
     Literal,
+    NotRequired,
     TypeVar,
     Union,
     cast,
@@ -23,8 +24,6 @@ from typing import (
     get_type_hints,
     is_typeddict,
 )
-
-from typing_extensions import NotRequired
 
 from .config import CONFIG
 from .data import (
