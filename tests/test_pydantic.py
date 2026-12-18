@@ -12,6 +12,7 @@ from pydantic import (
     AfterValidator,
     BaseModel,
     BeforeValidator,
+    Field,
     PlainValidator,
     WrapValidator,
 )
@@ -185,7 +186,7 @@ def test_typevar_bound_to_generic_model():
         "export interface DocumentWithIncluded<"
         "R extends Resource = Resource, "
         "R_I extends Resource = Resource> extends Document<R> {\n"
-        "\tincluded: Array<R_I> | null;\n"
+        "\tincluded?: Array<R_I> | null;\n"
         "}"
     )
 
@@ -318,3 +319,44 @@ def test_after_and_non_pydantic_annotated_metadata_keep_inner_type():
     assert str(ts) == (
         "export interface Query {\n\tafter: Sort;\n\tmetadata: number;\n}"
     )
+
+
+def test_defaulted_pydantic_fields_are_optional():
+    class Query(BaseModel):
+        required: str
+        defaulted: str = "x"
+        filter_query: str | None = None
+        filter_ids: list[int] | None = None
+        optional_no_default: str | None
+        factory: list[int] = Field(default_factory=list)
+
+    ts = generate_ts(Query)
+    assert isinstance(ts, TSInterface)
+    assert str(ts) == (
+        "export interface Query {\n"
+        "\trequired: string;\n"
+        "\tdefaulted?: string;\n"
+        "\tfilter_query?: null | string;\n"
+        "\tfilter_ids?: Array<number> | null;\n"
+        "\toptional_no_default: null | string;\n"
+        "\tfactory?: Array<number>;\n"
+        "}"
+    )
+
+
+def test_issue_query_params_example():
+    class BulkFilterQueryParams(BaseModel):
+        filter_query: str | None = None
+        filter_ids: list[int] | None = None
+        sort: Annotated[Sort | None, BeforeValidator(Sort.from_str)] = None
+
+    ts = generate_ts(BulkFilterQueryParams)
+    assert isinstance(ts, TSInterface)
+    assert str(ts) == (
+        "export interface BulkFilterQueryParams {\n"
+        "\tfilter_query?: null | string;\n"
+        "\tfilter_ids?: Array<number> | null;\n"
+        "\tsort?: string;\n"
+        "}"
+    )
+    assert "interface Sort" not in ts.full_str()
