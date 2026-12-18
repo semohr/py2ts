@@ -9,6 +9,9 @@ All notable changes to this project will be documented in this file.
 - Named generic type aliases are preserved as TypeScript `type` definitions, including
   [PEP 695](https://peps.python.org/pep-0695/) `type` aliases and
   `typing_extensions.TypeAliasType` on Python 3.11.
+- Pydantic input validators in `Annotated` metadata now render the validator's wire
+  type, declared through `json_schema_input_type` or derived from the first parameter
+  annotation.
 
 ### Changed
 

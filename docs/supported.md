@@ -144,6 +144,39 @@ real classes (e.g. `AlbumResource(Resource[AlbumAttributes])`) and collapses sel
 to the identity class (e.g. `Resource[T]` inside a generic model); both are resolved back to
 parametrized references (`Resource<AlbumAttributes>` and `Resource<T>`).
 
+## Pydantic Validators
+
+Pydantic input validators in `Annotated` metadata change the wire type. py2ts uses the
+validator's input type when it is declared with `json_schema_input_type` or annotated on the
+validator's first parameter:
+
+```python
+from typing import Annotated
+
+from pydantic import BaseModel, BeforeValidator
+from py2ts import generate_ts
+
+
+def parse_id(value: str | bytes) -> int:
+    return int(value)
+
+
+class Query(BaseModel):
+    item_id: Annotated[int, BeforeValidator(parse_id)]
+
+
+print(generate_ts(Query))
+```
+
+```typescript
+export interface Query {
+    item_id: Uint8Array | string;
+}
+```
+
+Use `BeforeValidator(parse, json_schema_input_type=str)` when the validator parameter has no
+type annotation.
+
 ## Type Aliases
 
 Named generic aliases are preserved as TypeScript `type` definitions, including bounded
