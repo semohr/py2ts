@@ -9,12 +9,14 @@ but this behavior may be changed with the `none_to_null` option.
 
 ```python
 from py2ts import generate_ts
-generate_ts(type(None)) # => "null"
+
+generate_ts(type(None))  # => "null"
 
 # Global configuration
 from py2ts.config import Config
+
 CONFIG.none_as_null = False
-generate_ts(type(None)) # => "undefined"
+generate_ts(type(None))  # => "undefined"
 ```
 
 The `Any` type is convertible to `unknown` by default, if you want to use `any` instead, you can change this behavior with the `any_as_unknown` option.
@@ -22,11 +24,13 @@ The `Any` type is convertible to `unknown` by default, if you want to use `any` 
 ```python
 from py2ts import generate_ts
 from typing import Any
-generate_ts(Any) # => "unknown"
+
+generate_ts(Any)  # => "unknown"
 
 from py2ts.config import Config
+
 CONFIG.any_as_unknown = False
-generate_ts(Any) # => "any"
+generate_ts(Any)  # => "any"
 ```
 
 ## Primitive types
@@ -86,10 +90,12 @@ from py2ts import generate_ts
 
 T = TypeVar("T")
 
+
 @dataclass
 class Node(Generic[T]):
     value: T
     next: "Node[T] | None" = None
+
 
 print(generate_ts(Node).full_str())
 ```
@@ -115,6 +121,7 @@ Bounded type parameters render with their bound:
 A = TypeVar("A")
 T = TypeVar("T", bound=str)
 
+
 class Resource(Generic[A, T]):
     type: T
     attributes: A
@@ -137,6 +144,31 @@ real classes (e.g. `AlbumResource(Resource[AlbumAttributes])`) and collapses sel
 to the identity class (e.g. `Resource[T]` inside a generic model); both are resolved back to
 parametrized references (`Resource<AlbumAttributes>` and `Resource<T>`).
 
+## Type Aliases
+
+Named generic aliases are preserved as TypeScript `type` definitions, including bounded
+PEP 695 type parameters:
+
+```python
+from py2ts import generate_ts
+
+type Items[T: str] = list[T]
+
+print(generate_ts(Items).full_str())
+```
+
+```typescript
+export type Items<T extends string = string> = Array<T>;
+```
+
+References keep their type arguments, e.g. `Items[str]` renders as `Items<string>`.
+Assignment aliases with a bounded `TypeVar` produce the same output.
+
+:::{note}
+PEP 695 `type` syntax requires Python 3.12+. On Python 3.11,
+`typing_extensions.TypeAliasType` is supported as a backport.
+:::
+
 ## Inheritance
 
 Inheritance should mostly work out of the box, it seems like TypeDicts implement inheritance different from normal classes, so this is not supported yet.
@@ -150,7 +182,9 @@ from py2ts.config import CONFIG
 from py2ts import generate_ts
 
 CONFIG.indent_with_tabs = False  # Use spaces for indentation
-CONFIG.indent_size = 2           # Set the number of spaces per indentation level
+CONFIG.indent_size = 2  # Set the number of spaces per indentation level
 
-generate_ts(your_python_type)  # The generated TypeScript code will use spaces for indentation
+generate_ts(
+    your_python_type
+)  # The generated TypeScript code will use spaces for indentation
 ```

@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [0.7.4]
 
+### Added
+
+- Named generic type aliases are preserved as TypeScript `type` definitions, including
+  [PEP 695](https://peps.python.org/pep-0695/) `type` aliases and
+  `typing_extensions.TypeAliasType` on Python 3.11.
+
 ### Changed
 
 - Python 3.10 is no longer supported. Python 3.11 is now the minimum required
