@@ -144,11 +144,12 @@ real classes (e.g. `AlbumResource(Resource[AlbumAttributes])`) and collapses sel
 to the identity class (e.g. `Resource[T]` inside a generic model); both are resolved back to
 parametrized references (`Resource<AlbumAttributes>` and `Resource<T>`).
 
-## Pydantic Validators
+## Pydantic Models
 
-Pydantic input validators in `Annotated` metadata change the wire type. py2ts uses the
+Pydantic fields with a default or default factory render as optional TypeScript properties.
+Input validators in `Annotated` metadata also change the wire type: py2ts uses the
 validator's input type when it is declared with `json_schema_input_type` or annotated on the
-validator's first parameter:
+validator's first parameter.
 
 ```python
 from typing import Annotated
@@ -163,6 +164,7 @@ def parse_id(value: str | bytes) -> int:
 
 class Query(BaseModel):
     item_id: Annotated[int, BeforeValidator(parse_id)]
+    limit: int = 10
 
 
 print(generate_ts(Query))
@@ -171,6 +173,7 @@ print(generate_ts(Query))
 ```typescript
 export interface Query {
     item_id: Uint8Array | string;
+    limit?: number;
 }
 ```
 

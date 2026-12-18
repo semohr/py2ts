@@ -22,6 +22,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Pydantic fields with a default or default factory render as optional TypeScript
+  properties ([#14](https://github.com/semohr/py2ts/issues/14)).
 - Literal values are rendered by their Python type instead of always being
   quoted: booleans become `true`/`false`, numbers stay numeric and `None` becomes
   `null`/`undefined`. `Literal["off", False]` now produces
