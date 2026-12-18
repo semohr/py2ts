@@ -566,7 +566,7 @@ class TSInterface(TSComplex):
     # If string the element is a nested interface reference (if recursive)
     elements: dict[str, TypescriptType | TSInterface | TSEnumType]
 
-    inheritance: TSInterface | TSInterfaceRef | None = None
+    inheritance: TypescriptType | None = None
 
     # Type parameters of the interface (e.g. ("A", "T") for Resource<A, T>)
     type_params: tuple[str, ...] = ()
@@ -648,10 +648,8 @@ class TSInterface(TSComplex):
 
     def _inheritance_str(self) -> str:
         """Return the inheritance rendered as a reference (with type arguments)."""
-        if isinstance(self.inheritance, TSInterfaceRef):
-            return str(self.inheritance)
         assert self.inheritance is not None
-        return self.inheritance.name
+        return _elements_to_names([self.inheritance], sort=False)[0]
 
     def referenced_types(self) -> set[TypescriptType]:
         """Get all TypeScript types required for the current type.
@@ -681,7 +679,11 @@ class TSInterface(TSComplex):
         return TSInterface(
             name=self.name,
             elements={k: v for k, v in self.elements.items() if k not in exclude},
-            inheritance=self.inheritance.exclude(exclude) if self.inheritance else None,
+            inheritance=(
+                self.inheritance.exclude(exclude)
+                if isinstance(self.inheritance, TSComplex)
+                else self.inheritance
+            ),
             type_params=self.type_params,
             type_param_bounds=self.type_param_bounds,
         )
