@@ -365,8 +365,18 @@ def _classlike_to_ts(py_type: type) -> TSInterface:
             continue
         type_param_bounds[param_name] = _generate_ts(bound, context)
 
+    # Pydantic fields with a default or default factory are optional.
+    pydantic_fields = getattr(py_type, "model_fields", None)
+    if not isinstance(pydantic_fields, dict):
+        pydantic_fields = {}
+
     for n, v in hints.items():
-        elements[n] = _generate_ts(v, context)
+        converted = _generate_ts(v, context)
+        field = pydantic_fields.get(n)
+        is_required = getattr(field, "is_required", None)
+        if callable(is_required) and not is_required():
+            converted.not_required = True
+        elements[n] = converted
 
     # Check inheritance
     bases = set(inspect.getmro(py_type))
