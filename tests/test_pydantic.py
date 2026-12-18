@@ -1,4 +1,4 @@
-"""Tests for generic pydantic models.
+"""Tests for pydantic models.
 
 Pydantic materializes parametrized generic models as real classes (e.g.
 ``AlbumResource(Resource[AlbumAttributes])``) and collapses self-references to
@@ -6,9 +6,15 @@ the identity class (e.g. ``Resource[T]`` inside a generic model). The
 converter must resolve both back to parametrized references.
 """
 
-from typing import Generic, TypeVar
+from typing import Annotated, Any, Generic, TypeVar
 
-from pydantic import BaseModel
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    PlainValidator,
+    WrapValidator,
+)
 
 from py2ts import generate_ts
 from py2ts.data import TSInterface
@@ -221,3 +227,94 @@ def test_reference_to_typevar_bound_model_is_complete():
     full = ts.full_str()
     assert "export interface ItemResource extends Resource<string, string>" in full
     assert "export interface Document<R extends Resource = Resource>" in full
+
+
+class Sort(BaseModel):
+    field: str
+
+    @classmethod
+    def from_str(cls, value: str) -> "Sort":  # noqa: UP037 (self-reference)
+        return cls(field=value)
+
+
+def test_validator_wire_type_derived_from_annotation():
+    class Query(BaseModel):
+        sort: Annotated[Sort, BeforeValidator(Sort.from_str)]
+
+    ts = generate_ts(Query)
+    assert isinstance(ts, TSInterface)
+    assert str(ts) == "export interface Query {\n\tsort: string;\n}"
+    assert "interface Sort" not in ts.full_str()
+
+
+def test_validator_wire_type_declared_takes_precedence():
+    def parse(value: int) -> Sort:
+        return Sort(field=str(value))
+
+    class Query(BaseModel):
+        sort: Annotated[Sort, BeforeValidator(parse, json_schema_input_type=str)]
+
+    ts = generate_ts(Query)
+    assert isinstance(ts, TSInterface)
+    assert str(ts) == "export interface Query {\n\tsort: string;\n}"
+
+
+def test_validator_wire_type_falls_back_to_inner_type():
+    class Query(BaseModel):
+        sort: Annotated[Sort, BeforeValidator(lambda value: Sort(field=value))]
+
+    ts = generate_ts(Query)
+    assert isinstance(ts, TSInterface)
+    assert str(ts) == "export interface Query {\n\tsort: Sort;\n}"
+
+
+def test_validator_wire_type_replaces_outer_union():
+    class Query(BaseModel):
+        sort: Annotated[Sort | None, BeforeValidator(Sort.from_str)]
+
+    ts = generate_ts(Query)
+    assert isinstance(ts, TSInterface)
+    assert str(ts) == "export interface Query {\n\tsort: string;\n}"
+
+
+def test_validator_wire_type_in_nested_annotation():
+    class Query(BaseModel):
+        sorts: list[Annotated[Sort, BeforeValidator(Sort.from_str)]]
+
+    ts = generate_ts(Query)
+    assert isinstance(ts, TSInterface)
+    assert str(ts) == "export interface Query {\n\tsorts: Array<string>;\n}"
+
+
+def test_validator_wire_type_for_plain_and_wrap_validators():
+    def wrap(value: str, handler: Any) -> Sort:
+        return Sort(field=value)
+
+    class Query(BaseModel):
+        plain: Annotated[
+            Sort, PlainValidator(Sort.from_str, json_schema_input_type=str)
+        ]
+        plain_derived: Annotated[Sort, PlainValidator(Sort.from_str)]
+        wrapped: Annotated[Sort, WrapValidator(wrap)]
+
+    ts = generate_ts(Query)
+    assert isinstance(ts, TSInterface)
+    assert str(ts) == (
+        "export interface Query {\n"
+        "\tplain: string;\n"
+        "\tplain_derived: string;\n"
+        "\twrapped: string;\n"
+        "}"
+    )
+
+
+def test_after_and_non_pydantic_annotated_metadata_keep_inner_type():
+    class Query(BaseModel):
+        after: Annotated[Sort, AfterValidator(lambda value: value)]
+        metadata: Annotated[int, "metadata"]
+
+    ts = generate_ts(Query)
+    assert isinstance(ts, TSInterface)
+    assert str(ts) == (
+        "export interface Query {\n\tafter: Sort;\n\tmetadata: number;\n}"
+    )
