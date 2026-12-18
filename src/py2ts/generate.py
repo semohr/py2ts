@@ -7,7 +7,7 @@ import inspect
 import logging
 import sys
 from abc import ABC
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import is_dataclass
 from types import UnionType
 from typing import (
@@ -473,6 +473,9 @@ def _basic_to_ts(
     """
     origin = get_origin(py_type)
 
+    if origin is Annotated:
+        return _annotated_to_ts(py_type, context)
+
     if origin in _wrapper_types():
         # If the type is just a wrapper type (e.g. sqlalchemy Mapped)
         return _generate_ts(get_args(py_type)[0], context)
@@ -567,9 +570,70 @@ def _basic_to_ts(
         )
 
 
+def _annotated_to_ts(
+    py_type: PyType, context: frozenset[str] = frozenset()
+) -> TypescriptType:
+    """Convert an ``Annotated`` type, resolving Pydantic validator wire types."""
+    inner, *metadata = get_args(py_type)
+    wire_type = _validator_wire_type(metadata)
+    if wire_type is None:
+        return _generate_ts(inner, context)
+    return _generate_ts(cast("PyType", wire_type), context)
+
+
+def _validator_wire_type(metadata: Sequence[object]) -> object | None:
+    """Resolve the input type of the outermost Pydantic validator, if any."""
+    for meta in reversed(metadata):
+        module = getattr(type(meta), "__module__", "")
+        if not module.startswith("pydantic."):
+            continue
+        if not (hasattr(meta, "func") and hasattr(meta, "json_schema_input_type")):
+            continue
+
+        from pydantic_core import PydanticUndefined
+
+        declared: object = getattr(meta, "json_schema_input_type")
+        if declared is PydanticUndefined:
+            declared = None
+        candidates = (declared, _first_parameter_annotation(getattr(meta, "func")))
+        for candidate in candidates:
+            if candidate is not None and candidate is not Any:
+                return candidate
+        return declared
+    return None
+
+
+def _first_parameter_annotation(func: object) -> object | None:
+    """Return the resolved annotation of a validator's first value parameter."""
+    positional = (
+        inspect.Parameter.POSITIONAL_ONLY,
+        inspect.Parameter.POSITIONAL_OR_KEYWORD,
+    )
+    callable_func = cast("Callable[..., object]", func)
+    try:
+        params = inspect.signature(callable_func).parameters.values()
+    except (TypeError, ValueError):
+        return None
+    try:
+        hints = get_type_hints(callable_func, include_extras=True)
+    except (AttributeError, NameError, TypeError, ValueError):
+        hints = {}
+
+    param = next(
+        (p for p in params if p.kind in positional and p.name not in ("cls", "self")),
+        None,
+    )
+    if param is None:
+        return None
+    annotation: object = hints.get(param.name, param.annotation)
+    if annotation is inspect.Parameter.empty or isinstance(annotation, str):
+        return None
+    return annotation
+
+
 def _wrapper_types() -> list[Any]:
-    # Unpack nested types (e.g. sqlalchemy Mapping, typing.Annotated)
-    types: list[Any] = [Annotated]
+    # Unpack nested types (e.g. sqlalchemy Mapped)
+    types: list[Any] = []
     if importlib.util.find_spec("sqlalchemy") is not None:
         from sqlalchemy.orm import Mapped
 
