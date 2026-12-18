@@ -42,6 +42,13 @@ from .data import (
     TypescriptPrimitive,
     TypescriptType,
 )
+from .type_aliases import (
+    TypeAliasLike,
+    convert_type_alias,
+    generic_alias,
+    is_generic_alias,
+    is_type_alias,
+)
 
 if TYPE_CHECKING:
     from py2ts.config import MinimalConfig
@@ -49,9 +56,17 @@ if TYPE_CHECKING:
 log = logging.getLogger("py2ts")
 
 
-def generate_ts(
-    py_type: type | UnionType, config: MinimalConfig | None = None
-) -> TypescriptType:
+# Maps a converted class or PEP 695 alias to its TSInterface. Used to prevent
+# infinite recursion when generating recursive types and to resolve recursive
+# references to the same (generic) definition.
+interfaces: dict[type | TypeAliasLike, TSInterface] = {}
+
+
+# Type of a Python type that can be converted to a TypeScript type.
+PyType = type | UnionType | TypeAliasLike
+
+
+def generate_ts(py_type: PyType, config: MinimalConfig | None = None) -> TypescriptType:
     """
     Convert a Python type to a TypeScript type.
 
@@ -98,14 +113,11 @@ def generate_ts(
     return result
 
 
-# Maps a converted class to its TSInterface. Used to prevent infinite
-# recursion when generating recursive types and to resolve recursive
-# references to the same (generic) definition.
-interfaces: dict[type, TSInterface] = {}
-
-
 def _generate_ts(
-    py_type: type | UnionType, context: frozenset[str] = frozenset()
+    py_type: PyType,
+    context: frozenset[str] = frozenset(),
+    *,
+    detect_alias: bool = True,
 ) -> TypescriptType:
     """Help function to generate_ts.
 
@@ -119,6 +131,18 @@ def _generate_ts(
     this than recursion but it works for now.
     """
     global interfaces
+
+    # Type Aliases are not too well integrated. Depending on python version and if one
+    # uses typing_extensions or not, the type alias might be a class or a
+    # typing._SpecialForm. Ah well. We have quite a bit of logic here to resole this now
+    if is_type_alias(py_type):
+        return convert_type_alias(py_type, context)
+
+    # Old-style generic aliases, e.g. `ItemResource = Resource[Item, "item"]`.
+    # These are parametrized typing objects without their own __name__, so the
+    # alias name is resolved from the module that binds the object.
+    if detect_alias and is_generic_alias(py_type):
+        return generic_alias(py_type, context)
 
     # Pydantic materializes parametrized generic models as real classes
     # (e.g. ResourceIdentifier[T_I]). Convert them to a reference to their
@@ -199,18 +223,17 @@ def _dict_to_ts(
     )
 
 
-def _type_parameters(py_type: type) -> tuple[tuple[str, type | None], ...]:
-    """Type parameters of a generic class as ``(name, bound)`` pairs.
-
-    Uses the pydantic generic metadata if available (it keeps the original
-    TypeVars), otherwise the typing ``__parameters__``. The bound is ``None``
-    for unbounded parameters.
-    """
+def _type_parameters(py_type: PyType) -> tuple[tuple[str, type | None], ...]:
+    """Type parameters of a generic class or alias as ``(name, bound)`` pairs."""
     metadata = getattr(py_type, "__pydantic_generic_metadata__", None)
     if metadata is not None and metadata.get("parameters"):
         params = metadata["parameters"]
     else:
-        params = getattr(py_type, "__parameters__", ()) or ()
+        params = (
+            getattr(py_type, "__parameters__", ())
+            or getattr(py_type, "__type_params__", ())
+            or ()
+        )
     return tuple(
         (getattr(p, "__name__", str(p)), getattr(p, "__bound__", None)) for p in params
     )
@@ -228,19 +251,11 @@ def _has_type_param_ref(t: TypescriptType) -> bool:
 
 
 def _fallback_arg(name: str, definition: TSInterface) -> TypescriptType:
-    """Build a type argument for a type parameter that is not in scope.
-
-    Type arguments must satisfy the parameter's constraint. A closed
-    constraint is used as-is; unbounded parameters become ``unknown`` and
-    constraints referencing other type parameters become ``any``, which
-    always satisfies the constraint.
-    """
+    """Build a fallback argument; unresolved constraints use the configured default."""
     bound = definition.type_param_bounds.get(name)
-    if bound is None:
-        return _generate_ts(Any)
-    if not _has_type_param_ref(bound):
-        return bound
-    return TSPrimitiveType(TypescriptPrimitive.ANY)
+    if bound is None or _has_type_param_ref(bound):
+        return _generate_ts(Any)  # type: ignore[arg-type]
+    return bound
 
 
 def _instantiate(
@@ -447,7 +462,7 @@ def _enum_to_ts(py_type: type[enum.Enum]) -> TSEnumType:
 
 
 def _basic_to_ts(
-    py_type: type | UnionType, context: frozenset[str] = frozenset()
+    py_type: PyType, context: frozenset[str] = frozenset()
 ) -> TypescriptType:
     """Convert a basic Python type to a TypeScript type.
 
@@ -465,9 +480,9 @@ def _basic_to_ts(
     # Not Required
     if origin is NotRequired:
         arg = get_args(py_type)[0]  # Only has one argument
-        type = _generate_ts(arg, context)
-        type.not_required = True
-        return type
+        inner = _generate_ts(arg, context)
+        inner.not_required = True
+        return inner
 
     # Union Type
     if origin is Union or origin is UnionType:
@@ -493,15 +508,15 @@ def _basic_to_ts(
             return TSUnionType({TSLiteralType(arg) for arg in args})
 
     # Primitive types
-    primitive = TypescriptPrimitive.from_python_type(py_type)
+    primitive = TypescriptPrimitive.from_python_type(cast("type | UnionType", py_type))
     if primitive:
         return TSPrimitiveType(primitive)
 
     # Generic type parameters (TypeVar) resolve to the type parameter of the
     # enclosing generic class, if any. Unresolved TypeVars fall back to Any
     # (unknown by default)
-    if isinstance(py_type, TypeVar):
-        if py_type.__name__ in context:
+    if isinstance(py_type, TypeVar):  # type: ignore[unreachable]
+        if py_type.__name__ in context:  # type: ignore[unreachable]
             return TSTypeParameterRef(py_type.__name__)
         return _generate_ts(Any)
 
@@ -563,7 +578,7 @@ def _wrapper_types() -> list[Any]:
     return types
 
 
-def _is_dict(py_type: type | UnionType) -> bool:
+def _is_dict(py_type: PyType) -> bool:
     return get_origin(py_type) is dict or py_type is dict
 
 

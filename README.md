@@ -24,6 +24,7 @@
 <!-- start features -->
 - **Complex Types Support**: Handle complex types such as enums and nested typed dictionaries.
 - **Generic Types Support**: Convert Python generics (`TypeVar`s, bounded parameters, parametrized references) to TypeScript generics, including recursive and pydantic models.
+- **Type Alias Support**: Preserve named generic type aliases, including PEP 695 `type` aliases, as TypeScript type definitions.
 - **Comprehensive Documentation**: Access detailed documentation, including a Quickstart Guide and API Reference, to help you get started and understand the library's capabilities.
 <!-- end features -->
 
@@ -138,5 +139,25 @@ Bounded type parameters render as `T extends ...` (e.g. `TypeVar("T", bound=str)
 `T extends string`), and instantiations keep their type arguments (e.g. `Node[str]` becomes
 `Node<string>`). Pydantic generic models are supported as well. See the
 [Supported Types](https://py2ts.readthedocs.io/en/latest/supported.html) page for details.
+
+
+## Type Alias Support
+
+Named generic aliases are kept as TypeScript `type` definitions, including bounded
+PEP 695 type parameters:
+
+```python
+from py2ts import generate_ts
+
+type Items[T: str] = list[T]
+
+print(generate_ts(Items).full_str())
+```
+
+```typescript
+export type Items<T extends string = string> = Array<T>;
+```
+
+Assignment aliases (`Items = list[T]` with a bounded `TypeVar`) produce the same output.
 
 
