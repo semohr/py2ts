@@ -42,9 +42,11 @@ To generate TypeScript type definitions from Python type hints, use the `generat
 ```python
 from py2ts import generate_ts
 
+
 class Person:
     name: str
     age: int
+
 
 print(generate_ts(Person))
 ```
@@ -67,19 +69,21 @@ Py2Ts supports complex types such as enums and nested typed dictionaries. Here's
 ```python
 from __future__ import annotations
 from enum import Enum
-from typing_extensions import NotRequired
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 from py2ts import generate_ts
+
 
 class Color(Enum):
     RED = 1
     GREEN = "green"
-    BLUE = "blue"   
+    BLUE = "blue"
+
 
 class Polygon(TypedDict):
     color: Color
     edges: NotRequired[int]
     children: list[Polygon] | None
+
 
 ts = generate_ts(Polygon)
 
@@ -113,10 +117,12 @@ from py2ts import generate_ts
 
 T = TypeVar("T")
 
+
 @dataclass
 class Node(Generic[T]):
     value: T
     next: "Node[T] | None" = None
+
 
 print(generate_ts(Node).full_str())
 ```

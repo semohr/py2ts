@@ -1,6 +1,5 @@
 from __future__ import annotations
-from typing import TypedDict
-from typing_extensions import NotRequired
+from typing import NotRequired, TypedDict
 
 from py2ts.data import TSComplex, TSInterface
 from py2ts.generate import generate_ts

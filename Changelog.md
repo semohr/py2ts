@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [0.7.4]
 
+### Changed
+
+- Python 3.10 is no longer supported. Python 3.11 is now the minimum required
+  version, and Python 3.15 is supported.
+- Removed the `typing-extensions` runtime dependency by using `typing.Self` and
+  `typing.NotRequired` from the standard library.
+
 ### Fixed
 
 - Literal values are rendered by their Python type instead of always being

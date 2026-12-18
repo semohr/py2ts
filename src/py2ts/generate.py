@@ -15,6 +15,7 @@ from typing import (
     Annotated,
     Any,
     Literal,
+    NotRequired,
     TypeVar,
     Union,
     cast,
@@ -23,8 +24,6 @@ from typing import (
     get_type_hints,
     is_typeddict,
 )
-
-from typing_extensions import NotRequired
 
 from .config import CONFIG
 from .data import (
@@ -165,11 +164,7 @@ def _generate_ts(
                 context,
             )
 
-    is_enum = False
-    try:
-        is_enum = issubclass(py_type, enum.Enum)  # type: ignore
-    except Exception:
-        pass
+    is_enum = isinstance(py_type, type) and issubclass(py_type, enum.Enum)
 
     if is_dataclass(py_type) or is_typeddict(py_type):
         if py_type in interfaces:
@@ -188,7 +183,9 @@ def _generate_ts(
         return _basic_to_ts(py_type, context)
 
 
-def _dict_to_ts(py_type: type[dict], context: frozenset[str] = frozenset()):
+def _dict_to_ts(
+    py_type: type[dict], context: frozenset[str] = frozenset()
+) -> TSRecordType:
     args = list(get_args(py_type))
     if len(args) != 2:
         # Bare dict has no type arguments
@@ -440,7 +437,7 @@ def _inheritance_ref(
     return i
 
 
-def _enum_to_ts(py_type: type[enum.Enum]):
+def _enum_to_ts(py_type: type[enum.Enum]) -> TSEnumType:
     name = py_type.__name__
 
     # __members__ also contains aliases (equal values); TS enums have none
@@ -567,10 +564,7 @@ def _wrapper_types() -> list[Any]:
 
 
 def _is_dict(py_type: type | UnionType) -> bool:
-    origin = get_origin(py_type)
-    if origin is dict or py_type is dict or origin is dict:
-        return True
-    return False
+    return get_origin(py_type) is dict or py_type is dict
 
 
 def _is_type_checking(node: ast.expr) -> bool:
