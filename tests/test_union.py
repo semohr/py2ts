@@ -4,6 +4,7 @@ import pytest
 from py2ts.generate import generate_ts
 from py2ts.data import TSPrimitiveType, TSUnionType
 from py2ts.config import CONFIG
+from py2ts.utils import is_optional_type
 
 
 @pytest.mark.parametrize("config_none_as_null", [True, False])
@@ -99,3 +100,20 @@ def test_nested_unions(py_type):
 
     for i in t:
         assert isinstance(i, TSPrimitiveType)
+
+
+@pytest.mark.parametrize(
+    "py_type",
+    [Optional[int], int | None],  # noqa: UP045 - also test typing.Optional path
+)
+def test_is_optional_type(py_type):
+    """Both typing.Optional and PEP 604 unions count as optional."""
+    assert is_optional_type(py_type)
+
+
+@pytest.mark.parametrize(
+    "py_type",
+    [int, Union[int, str], int | str],  # noqa: UP007 - also test typing.Union path
+)
+def test_is_not_optional_type(py_type):
+    assert not is_optional_type(py_type)

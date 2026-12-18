@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Union, get_args, get_origin
-
-if TYPE_CHECKING:
-    from types import UnionType
+from types import UnionType
+from typing import Union, get_args, get_origin
 
 
 def split_comment(comment: str | None, n: int) -> list[str]:
@@ -26,5 +24,7 @@ def split_comment(comment: str | None, n: int) -> list[str]:
 
 
 def is_optional_type(expected_type: type | UnionType) -> bool:
-    """Check if the type is Optional[T]."""
-    return get_origin(expected_type) is Union and type(None) in get_args(expected_type)
+    """Check if the type is Optional[T] or T | None."""
+    return get_origin(expected_type) in (Union, UnionType) and type(None) in get_args(
+        expected_type
+    )

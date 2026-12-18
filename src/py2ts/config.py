@@ -1,27 +1,27 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import NotRequired, TypedDict
+from typing import TypedDict
 
 
-class MinimalConfig(TypedDict):
+class MinimalConfig(TypedDict, total=False):
     """Configuration for the py2ts module."""
 
     # The maximum length of a comment line.
-    comment_line_length: NotRequired[int]
+    comment_line_length: int
 
     # Whether to treat None as null in TypeScript. Otherwise, None will be treated as
     # undefined.
-    none_as_null: NotRequired[bool]
+    none_as_null: bool
 
     # Add "export" keyword to generated interfaces and enums
-    export_interfaces: NotRequired[bool]
+    export_interfaces: bool
 
     # Any as unknown
-    any_as_unknown: NotRequired[bool]
+    any_as_unknown: bool
 
-    indent_with_tabs: NotRequired[bool]
-    indent_size: NotRequired[int]
+    indent_with_tabs: bool
+    indent_size: int
 
 
 @dataclass
@@ -60,7 +60,7 @@ class Config:
         )
 
     @property
-    def tab(self):
+    def tab(self) -> str:
         """Return the indentation string based on the configuration."""
         return "\t" if self.indent_with_tabs else " " * self.indent_size
 

@@ -81,7 +81,7 @@ class TSBuilder:
     _exclude: list[set[str]]
     _ts_elements: list[TypescriptType] | None = None
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._elements = []
         self._exclude = []
 
