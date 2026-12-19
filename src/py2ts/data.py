@@ -92,9 +92,11 @@ def _elements_to_names(
 ) -> list[str]:
     strs: list[str] = []
     for t in elements:
+        if _is_dropped_empty_interface(t):
+            strs.append("object")
         # References with type arguments render the full instantiation
         # (e.g. Resource<A, T> instead of just Resource)
-        if isinstance(t, TSInterfaceRef) and t.type_args:
+        elif isinstance(t, TSInterfaceRef) and t.type_args:
             strs.append(str(t))
         elif isinstance(t, TSComplex):
             strs.append(t.name)
@@ -319,7 +321,9 @@ class TSUnionType(DerivedType):
         """
         strs = []
         for t in self:
-            if isinstance(t, TSInterface):
+            if _is_dropped_empty_interface(t):
+                strs.append("object")
+            elif isinstance(t, TSInterface):
                 strs.append(t.name)
             else:
                 strs.append(str(t))
@@ -542,6 +546,8 @@ class TSInterfaceRef(TSComplex):
 
     def __str__(self) -> str:
         """Return a string representation of the interface reference."""
+        if _is_dropped_empty_interface(self):
+            return "object"
         if not self.type_args:
             return self.name
         return (
@@ -594,6 +600,9 @@ class TSInterface(TSComplex):
         This does not include nested interfaces or enums, you may need to add them
         manually.
         """
+        if _is_dropped_empty_interface(self):
+            return "object"
+
         prefix = "export " if CONFIG.export_interfaces else ""
 
         # Edge case: empty interface with inheritance
@@ -602,6 +611,13 @@ class TSInterface(TSComplex):
                 f"{prefix}type {self.name}{self._type_params_str()} = "
                 f"{self._inheritance_str()};\n"
             )
+
+        if (
+            CONFIG.empty_interface_mode == "alias"
+            and len(self.elements) == 0
+            and self.inheritance is None
+        ):
+            return f"{prefix}type {self.name}{self._type_params_str()} = object;\n"
 
         interface_str = f"{prefix}interface {self.name}{self._type_params_str()}"
         if self.inheritance is not None:
@@ -689,6 +705,32 @@ class TSInterface(TSComplex):
         )
 
 
+def is_empty(i: TSInterface | TSInterfaceRef) -> bool:
+    """Whether a base is an empty marker interface to be skipped.
+
+    Handles both the interface itself and the definition behind a
+    reference (the recursion cache returns references). An empty
+    interface with an inheritance is a type alias, not a marker.
+    """
+    if isinstance(i, TSInterface):
+        return len(i.elements) == 0 and i.inheritance is None
+    definition = i.definition
+    return (
+        isinstance(definition, TSInterface)
+        and len(definition.elements) == 0
+        and definition.inheritance is None
+    )
+
+
+def _is_dropped_empty_interface(t: object) -> bool:
+    """Whether ``t`` is an empty interface omitted by the configuration."""
+    return (
+        CONFIG.empty_interface_mode == "object"
+        and isinstance(t, (TSInterface, TSInterfaceRef))
+        and is_empty(t)
+    )
+
+
 def ts_reference_str(elements: Iterable[TypescriptType], ignore=[]) -> str:
     """Return a string representation of all interfaces and enums.
 
@@ -729,6 +771,9 @@ def ts_reference_str(elements: Iterable[TypescriptType], ignore=[]) -> str:
             return
 
         if isinstance(element, TSInterface):
+            if _is_dropped_empty_interface(element):
+                visited.add(element)
+                return
             # Interfaces are identified by name: skip if a same-named
             # interface was already emitted (e.g. the definition attached to
             # a reference when an excluded copy is already present).

@@ -43,6 +43,7 @@ from .data import (
     TSUnionType,
     TypescriptPrimitive,
     TypescriptType,
+    is_empty,
 )
 from .type_aliases import (
     TypeAliasLike,
@@ -384,22 +385,6 @@ def _classlike_to_ts(py_type: type) -> TSInterface:
     mro = inspect.getmro(py_type)
     valid_bases = []
 
-    def _is_empty(i: TSInterface | TSInterfaceRef) -> bool:
-        """Whether a base is an empty marker interface to be skipped.
-
-        Handles both the interface itself and the definition behind a
-        reference (the recursion cache returns references). An empty
-        interface with an inheritance is a type alias, not a marker.
-        """
-        if isinstance(i, TSInterface):
-            return len(i.elements) == 0 and i.inheritance is None
-        definition = i.definition
-        return (
-            isinstance(definition, TSInterface)
-            and len(definition.elements) == 0
-            and definition.inheritance is None
-        )
-
     for base in mro[1:]:
         if base in (object, dict, ABC):
             continue
@@ -407,7 +392,7 @@ def _classlike_to_ts(py_type: type) -> TSInterface:
         assert isinstance(i, (TSInterface, TSInterfaceRef)), (
             "Base class is not an interface but a primitive type."
         )
-        if _is_empty(i):
+        if is_empty(i):
             # Skip empty interfaces (e.g. Generic, typing.TypedDict markers)
             continue
         valid_bases.append((base, i))

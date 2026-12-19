@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import Literal, Self, TypedDict
+
+EmptyInterfaceMode = Literal["interface", "alias", "object"]
 
 
 class MinimalConfig(TypedDict, total=False):
@@ -19,6 +21,9 @@ class MinimalConfig(TypedDict, total=False):
 
     # Any as unknown
     any_as_unknown: bool
+
+    # How to render empty interfaces: keep them, alias them to object, or use object
+    empty_interface_mode: EmptyInterfaceMode
 
     indent_with_tabs: bool
     indent_size: int
@@ -41,23 +46,28 @@ class Config:
     # Any as unknown
     any_as_unknown: bool = True
 
+    # How to render empty interfaces: keep them, alias them to object, or use object
+    empty_interface_mode: EmptyInterfaceMode = "alias"
+
     # Tabs vs Space
     indent_with_tabs: bool = True
     # Only used if indent_with_tabs is False
     indent_size: int = 4
 
-    def override(self, config: MinimalConfig) -> Config:
-        """Override the configuration with the provided configuration."""
-        return Config(
-            comment_line_length=config.get(
-                "comment_line_length", self.comment_line_length
-            ),
-            none_as_null=config.get("none_as_null", self.none_as_null),
-            export_interfaces=config.get("export_interfaces", self.export_interfaces),
-            indent_with_tabs=config.get("indent_with_tabs", self.indent_with_tabs),
-            indent_size=config.get("indent_size", self.indent_size),
-            any_as_unknown=config.get("any_as_unknown", self.any_as_unknown),
+    def override(self, config: MinimalConfig) -> Self:
+        """Override the configuration in place with the provided configuration."""
+        self.comment_line_length = config.get(
+            "comment_line_length", self.comment_line_length
         )
+        self.none_as_null = config.get("none_as_null", self.none_as_null)
+        self.export_interfaces = config.get("export_interfaces", self.export_interfaces)
+        self.indent_with_tabs = config.get("indent_with_tabs", self.indent_with_tabs)
+        self.indent_size = config.get("indent_size", self.indent_size)
+        self.any_as_unknown = config.get("any_as_unknown", self.any_as_unknown)
+        self.empty_interface_mode = config.get(
+            "empty_interface_mode", self.empty_interface_mode
+        )
+        return self
 
     @property
     def tab(self) -> str:

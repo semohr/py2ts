@@ -1,6 +1,6 @@
 [project]
 name = "python2ts"
-version = "v0.8.0"
+version = "v0.8.1"
 authors = [{ name = "Sebastian B. Mohr", email = "sebastian@mohrenclan.de" }]
 description = "Convert python typehints to typescript interfaces"
 readme = "README.md"

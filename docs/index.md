@@ -23,6 +23,7 @@ maxdepth: 2
 ---
 
 quickstart
+configuration
 examples/index
 supported
 contribution
