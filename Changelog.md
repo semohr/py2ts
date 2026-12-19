@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.8.1]
+
+### Added
+
+- New `empty_interface_mode` config option with three modes: `"alias"` (default)
+  emits `type Name = object`, `"interface"` keeps empty interfaces, and `"object"`
+  omits empty interfaces and renders references as `object`.
+
 ## [0.8.0]
 
 ### Added

@@ -203,7 +203,7 @@ def test_relative_import_and_alias_are_resolved(tmp_modules):
 
 
             class Real:
-                pass
+                value: str
             """
         ),
         relative_path="_py2ts_fixture_pkg/base.py",
