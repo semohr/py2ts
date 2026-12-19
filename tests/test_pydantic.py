@@ -6,7 +6,7 @@ the identity class (e.g. ``Resource[T]`` inside a generic model). The
 converter must resolve both back to parametrized references.
 """
 
-from typing import Annotated, Any, Generic, TypeVar
+from typing import Annotated, Any, ClassVar, Generic, TypeVar
 
 from pydantic import (
     AfterValidator,
@@ -342,6 +342,28 @@ def test_defaulted_pydantic_fields_are_optional():
         "\tfactory?: Array<number>;\n"
         "}"
     )
+
+
+def test_classvar_fields_are_skipped():
+    class Query(BaseModel):
+        required: str
+        default_sort: ClassVar[str] = "added"
+
+    ts = generate_ts(Query)
+    assert isinstance(ts, TSInterface)
+    assert str(ts) == "export interface Query {\n\trequired: string;\n}"
+
+
+def test_classvar_only_model_is_alias_to_base():
+    class Base(BaseModel):
+        filter_query: str | None = None
+
+    class Derived(Base):
+        default_sort: ClassVar[str] = "added"
+
+    ts = generate_ts(Derived)
+    assert isinstance(ts, TSInterface)
+    assert str(ts) == "export type Derived = Base;\n"
 
 
 def test_issue_query_params_example():

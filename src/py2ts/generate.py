@@ -14,6 +14,7 @@ from typing import (
     TYPE_CHECKING,
     Annotated,
     Any,
+    ClassVar,
     Literal,
     NotRequired,
     TypeVar,
@@ -710,10 +711,16 @@ def _type_checking_locals(cls: type) -> dict[str, Any]:
     return namespace
 
 
+def _is_class_var(annotation: object) -> bool:
+    """Whether an annotation is ``ClassVar`` or ``ClassVar[T]``."""
+    return annotation is ClassVar or get_origin(annotation) is ClassVar
+
+
 def _get_type_hints_no_inheritance(cls: type) -> dict[str, Any]:
     """Get type hints for a class excluding inherited annotations.
 
-    Excludes annotations inherited from parent classes.
+    Excludes annotations inherited from parent classes and ``ClassVar``
+    declarations, which are not data fields.
     """
     try:
         # Get type hints for the current class (including inherited ones)
@@ -732,5 +739,9 @@ def _get_type_hints_no_inheritance(cls: type) -> dict[str, Any]:
     # Get annotations defined directly in this class (not inherited)
     cls_annotations = inspect.get_annotations(cls) or {}
 
-    # Filter to keep only annotations defined in this class
-    return {k: v for k, v in all_hints.items() if k in cls_annotations}
+    # Filter to keep only data annotations defined in this class
+    return {
+        k: v
+        for k, v in all_hints.items()
+        if k in cls_annotations and not _is_class_var(v)
+    }
