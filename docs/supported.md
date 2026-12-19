@@ -180,6 +180,9 @@ export interface Query {
 Use `BeforeValidator(parse, json_schema_input_type=str)` when the validator parameter has no
 type annotation.
 
+`ClassVar` annotations are ignored because they are not model fields. Models with multiple
+Pydantic bases flatten the fields of every base into one interface.
+
 ## Type Aliases
 
 Named generic aliases are preserved as TypeScript `type` definitions, including bounded
@@ -207,7 +210,11 @@ PEP 695 `type` syntax requires Python 3.12+. On Python 3.11,
 
 ## Inheritance
 
-Inheritance should mostly work out of the box, it seems like TypeDicts implement inheritance different from normal classes, so this is not supported yet.
+Single inheritance emits a TypeScript `extends` clause. Multiple inheritance flattens the
+fields of all bases into one interface. `ClassVar` annotations are skipped for all class-like
+types because they are not data fields.
+
+TypedDicts implement inheritance differently from other classes, so it is not supported yet.
 
 ## Indent Style
 

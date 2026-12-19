@@ -6,7 +6,7 @@ the identity class (e.g. ``Resource[T]`` inside a generic model). The
 converter must resolve both back to parametrized references.
 """
 
-from typing import Annotated, Any, Generic, TypeVar
+from typing import Annotated, Any, ClassVar, Generic, TypeVar
 
 from pydantic import (
     AfterValidator,
@@ -340,6 +340,56 @@ def test_defaulted_pydantic_fields_are_optional():
         "\tfilter_ids?: Array<number> | null;\n"
         "\toptional_no_default: null | string;\n"
         "\tfactory?: Array<number>;\n"
+        "}"
+    )
+
+
+def test_classvar_fields_are_skipped():
+    class Query(BaseModel):
+        required: str
+        default_sort: ClassVar[str] = "added"
+
+    ts = generate_ts(Query)
+    assert isinstance(ts, TSInterface)
+    assert str(ts) == "export interface Query {\n\trequired: string;\n}"
+
+
+def test_classvar_only_model_is_alias_to_base():
+    class Base(BaseModel):
+        filter_query: str | None = None
+
+    class Derived(Base):
+        default_sort: ClassVar[str] = "added"
+
+    ts = generate_ts(Derived)
+    assert isinstance(ts, TSInterface)
+    assert str(ts) == "export type Derived = Base;\n"
+
+
+def test_classvar_and_multiple_inheritance_query_params():
+    class DeleteQueryParams(BaseModel):
+        delete_files: bool = False
+
+    class BulkFilterQueryParams(BaseModel):
+        filter_query: str | None = None
+
+    class BulkGetQueryParams(BulkFilterQueryParams):
+        default_sort: ClassVar[str] = "added"
+
+    class BulkDeleteQueryParams(DeleteQueryParams, BulkFilterQueryParams):
+        pass
+
+    ts = generate_ts(BulkGetQueryParams)
+    assert isinstance(ts, TSInterface)
+    assert str(ts) == "export type BulkGetQueryParams = BulkFilterQueryParams;\n"
+
+    ts = generate_ts(BulkDeleteQueryParams)
+    assert isinstance(ts, TSInterface)
+    assert ts.inheritance is None
+    assert str(ts) == (
+        "export interface BulkDeleteQueryParams {\n"
+        "\tdelete_files?: boolean;\n"
+        "\tfilter_query?: null | string;\n"
         "}"
     )
 

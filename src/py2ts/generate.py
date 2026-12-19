@@ -8,12 +8,14 @@ import logging
 import sys
 from abc import ABC
 from collections.abc import Callable, Sequence
+from copy import copy
 from dataclasses import is_dataclass
 from types import UnionType
 from typing import (
     TYPE_CHECKING,
     Annotated,
     Any,
+    ClassVar,
     Literal,
     NotRequired,
     TypeVar,
@@ -379,12 +381,7 @@ def _classlike_to_ts(py_type: type) -> TSInterface:
         elements[n] = converted
 
     # Check inheritance
-    bases = set(inspect.getmro(py_type))
-    bases.discard(py_type)  # need to remove the class itself
-    bases.discard(object)  # need to remove the object class
-    bases.discard(dict)  # need to remove the dict class
-    bases.discard(ABC)  # need to remove the abstract base class
-
+    mro = inspect.getmro(py_type)
     valid_bases = []
 
     def _is_empty(i: TSInterface | TSInterfaceRef) -> bool:
@@ -403,7 +400,9 @@ def _classlike_to_ts(py_type: type) -> TSInterface:
             and definition.inheritance is None
         )
 
-    for base in bases:
+    for base in mro[1:]:
+        if base in (object, dict, ABC):
+            continue
         i = _generate_ts(base, context)
         assert isinstance(i, (TSInterface, TSInterfaceRef)), (
             "Base class is not an interface but a primitive type."
@@ -422,18 +421,85 @@ def _classlike_to_ts(py_type: type) -> TSInterface:
             issubclass(other, base) for other, _ in valid_bases if other is not base
         )
     ]
+    mro_positions = {
+        id(interfaces[base]): index
+        for index, base in enumerate(mro)
+        if base in interfaces
+    }
 
     if len(valid_bases) == 1:
         base, i = valid_bases[0]
         ts.inheritance = _inheritance_ref(py_type, base, i, context)
     elif len(valid_bases) > 1:
-        raise NotImplementedError(
-            "Multiple inheritance is not supported by typescript. "
-            f"Got {len(valid_bases)} instead: "
-            f"{', '.join([b[1].name for b in valid_bases])}"
-        )
+        inherited: dict[str, tuple[int, TypescriptType]] = {}
+        for base, i in valid_bases:
+            ref = _inheritance_ref(py_type, base, i, context)
+            _flatten_into(inherited, ref, mro_positions)
+        # Own declarations override inherited fields.
+        ts.elements = {
+            **{name: field for name, (_, field) in inherited.items()},
+            **ts.elements,
+        }
 
     return ts
+
+
+def _flatten_into(
+    fields: dict[str, tuple[int, TypescriptType]],
+    ref: TSInterfaceRef,
+    mro_positions: dict[int, int],
+) -> None:
+    """Flatten a base into ``fields`` using the earliest declaring MRO class."""
+    definition = ref.definition
+    assert isinstance(definition, TSInterface)
+    position = mro_positions[id(definition)]
+    # ``_instantiate`` trims trailing defaults, so fill missing args from them.
+    mapping = dict(zip(definition.type_params, ref.type_args))
+    for name in definition.type_params[len(ref.type_args) :]:
+        mapping[name] = _fallback_arg(name, definition)
+
+    if definition.inheritance is not None:
+        # Flatten ancestors first so inherited fields come before own fields.
+        parent = _substitute_type_params(definition.inheritance, mapping)
+        assert isinstance(parent, TSInterfaceRef)
+        _flatten_into(fields, parent, mro_positions)
+    for name, field in definition.elements.items():
+        current = fields.get(name)
+        if current is None or position < current[0]:
+            fields[name] = (position, _substitute_type_params(field, mapping))
+
+
+def _substitute_type_params(
+    ts_type: TypescriptType, mapping: dict[str, TypescriptType]
+) -> TypescriptType:
+    """Replace type parameter references using ``mapping``.
+
+    Containers are copied because base interface definitions stay cached.
+    """
+    if isinstance(ts_type, TSTypeParameterRef):
+        replacement = mapping.get(ts_type.name)
+        if replacement is None:
+            return ts_type
+        result = copy(replacement)
+        result.not_required = ts_type.not_required
+        result.comment = ts_type.comment or result.comment
+        return result
+    if isinstance(ts_type, TSInterfaceRef):
+        result = copy(ts_type)
+        result.type_args = tuple(
+            _substitute_type_params(arg, mapping) for arg in ts_type.type_args
+        )
+        return result
+    if isinstance(ts_type, DerivedType):
+        result = copy(ts_type)
+        elements = ts_type.elements
+        if isinstance(elements, (set, Sequence)):
+            mapped = [_substitute_type_params(e, mapping) for e in elements]
+            result.elements = set(mapped) if isinstance(elements, set) else mapped
+        else:
+            result.elements = _substitute_type_params(elements, mapping)
+        return result
+    return ts_type
 
 
 def _inheritance_ref(
@@ -710,10 +776,16 @@ def _type_checking_locals(cls: type) -> dict[str, Any]:
     return namespace
 
 
+def _is_class_var(annotation: object) -> bool:
+    """Whether an annotation is ``ClassVar`` or ``ClassVar[T]``."""
+    return annotation is ClassVar or get_origin(annotation) is ClassVar
+
+
 def _get_type_hints_no_inheritance(cls: type) -> dict[str, Any]:
     """Get type hints for a class excluding inherited annotations.
 
-    Excludes annotations inherited from parent classes.
+    Excludes annotations inherited from parent classes and ``ClassVar``
+    declarations, which are not data fields.
     """
     try:
         # Get type hints for the current class (including inherited ones)
@@ -732,5 +804,9 @@ def _get_type_hints_no_inheritance(cls: type) -> dict[str, Any]:
     # Get annotations defined directly in this class (not inherited)
     cls_annotations = inspect.get_annotations(cls) or {}
 
-    # Filter to keep only annotations defined in this class
-    return {k: v for k, v in all_hints.items() if k in cls_annotations}
+    # Filter to keep only data annotations defined in this class
+    return {
+        k: v
+        for k, v in all_hints.items()
+        if k in cls_annotations and not _is_class_var(v)
+    }
