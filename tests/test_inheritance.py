@@ -60,6 +60,24 @@ def test_multiple_inheritance_flattens_transitive_bases():
     )
 
 
+def test_multiple_inheritance_base_override_beats_shared_ancestor():
+    class Root:
+        x: int
+
+    class Left(Root):
+        pass
+
+    class Right(Root):
+        x: str
+
+    class Child(Left, Right):
+        pass
+
+    ts = generate_ts(Child)
+    assert isinstance(ts, TSInterface)
+    assert str(ts) == "export interface Child {\n\tx: string;\n}"
+
+
 def test_multiple_inheritance_substitutes_generic_base_args():
     from typing import Generic, TypeVar
 

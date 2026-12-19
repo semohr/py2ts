@@ -421,40 +421,52 @@ def _classlike_to_ts(py_type: type) -> TSInterface:
             issubclass(other, base) for other, _ in valid_bases if other is not base
         )
     ]
+    mro_positions = {
+        id(interfaces[base]): index
+        for index, base in enumerate(mro)
+        if base in interfaces
+    }
+
     if len(valid_bases) == 1:
         base, i = valid_bases[0]
         ts.inheritance = _inheritance_ref(py_type, base, i, context)
     elif len(valid_bases) > 1:
-        inherited: dict[str, TypescriptType] = {}
+        inherited: dict[str, tuple[int, TypescriptType]] = {}
         for base, i in valid_bases:
             ref = _inheritance_ref(py_type, base, i, context)
-            for name, field in _flatten_base(ref).items():
-                # First base in MRO order wins duplicate field names.
-                inherited.setdefault(name, field)
+            _flatten_into(inherited, ref, mro_positions)
         # Own declarations override inherited fields.
-        ts.elements = {**inherited, **ts.elements}
+        ts.elements = {
+            **{name: field for name, (_, field) in inherited.items()},
+            **ts.elements,
+        }
 
     return ts
 
 
-def _flatten_base(ref: TSInterfaceRef) -> dict[str, TypescriptType]:
-    """Return a base interface's fields with its type parameters substituted."""
+def _flatten_into(
+    fields: dict[str, tuple[int, TypescriptType]],
+    ref: TSInterfaceRef,
+    mro_positions: dict[int, int],
+) -> None:
+    """Flatten a base into ``fields`` using the earliest declaring MRO class."""
     definition = ref.definition
     assert isinstance(definition, TSInterface)
+    position = mro_positions[id(definition)]
     # ``_instantiate`` trims trailing defaults, so fill missing args from them.
     mapping = dict(zip(definition.type_params, ref.type_args))
     for name in definition.type_params[len(ref.type_args) :]:
         mapping[name] = _fallback_arg(name, definition)
 
-    fields: dict[str, TypescriptType] = {}
     if definition.inheritance is not None:
         # Flatten ancestors first so inherited fields come before own fields.
         parent = _substitute_type_params(definition.inheritance, mapping)
         assert isinstance(parent, TSInterfaceRef)
-        fields.update(_flatten_base(parent))
+        _flatten_into(fields, parent, mro_positions)
     for name, field in definition.elements.items():
-        fields[name] = _substitute_type_params(field, mapping)
-    return fields
+        current = fields.get(name)
+        if current is None or position < current[0]:
+            fields[name] = (position, _substitute_type_params(field, mapping))
 
 
 def _substitute_type_params(
