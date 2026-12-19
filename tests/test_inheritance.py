@@ -1,4 +1,3 @@
-import pytest
 from py2ts import generate_ts
 from py2ts.data import TSInterface
 
@@ -28,8 +27,62 @@ def test_multiple_inheritance():
     class Foo(Bar, Baz):
         foo: str
 
-    with pytest.raises(NotImplementedError):
-        generate_ts(Foo)
+    ts = generate_ts(Foo)
+    assert isinstance(ts, TSInterface)
+    assert ts.inheritance is None
+    assert str(ts) == (
+        "export interface Foo {\n\tbar: string;\n\tbaz: string;\n\tfoo: string;\n}"
+    )
+
+
+def test_multiple_inheritance_flattens_transitive_bases():
+    class Root:
+        root: str
+
+    class Left(Root):
+        left: str
+
+    class Right(Root):
+        right: str
+
+    class Child(Left, Right):
+        child: str
+
+    ts = generate_ts(Child)
+    assert isinstance(ts, TSInterface)
+    assert str(ts) == (
+        "export interface Child {\n"
+        "\troot: string;\n"
+        "\tleft: string;\n"
+        "\tright: string;\n"
+        "\tchild: string;\n"
+        "}"
+    )
+
+
+def test_multiple_inheritance_substitutes_generic_base_args():
+    from typing import Generic, TypeVar
+
+    T = TypeVar("T")
+
+    class Box(Generic[T]):
+        value: T
+
+    class Named:
+        name: str
+
+    class Combo(Box[int], Named):
+        flag: bool
+
+    ts = generate_ts(Combo)
+    assert isinstance(ts, TSInterface)
+    assert str(ts) == (
+        "export interface Combo {\n"
+        "\tvalue: number;\n"
+        "\tname: string;\n"
+        "\tflag: boolean;\n"
+        "}"
+    )
 
 
 def test_dataclass_inheritance():

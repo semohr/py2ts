@@ -366,6 +366,34 @@ def test_classvar_only_model_is_alias_to_base():
     assert str(ts) == "export type Derived = Base;\n"
 
 
+def test_classvar_and_multiple_inheritance_query_params():
+    class DeleteQueryParams(BaseModel):
+        delete_files: bool = False
+
+    class BulkFilterQueryParams(BaseModel):
+        filter_query: str | None = None
+
+    class BulkGetQueryParams(BulkFilterQueryParams):
+        default_sort: ClassVar[str] = "added"
+
+    class BulkDeleteQueryParams(DeleteQueryParams, BulkFilterQueryParams):
+        pass
+
+    ts = generate_ts(BulkGetQueryParams)
+    assert isinstance(ts, TSInterface)
+    assert str(ts) == "export type BulkGetQueryParams = BulkFilterQueryParams;\n"
+
+    ts = generate_ts(BulkDeleteQueryParams)
+    assert isinstance(ts, TSInterface)
+    assert ts.inheritance is None
+    assert str(ts) == (
+        "export interface BulkDeleteQueryParams {\n"
+        "\tdelete_files?: boolean;\n"
+        "\tfilter_query?: null | string;\n"
+        "}"
+    )
+
+
 def test_issue_query_params_example():
     class BulkFilterQueryParams(BaseModel):
         filter_query: str | None = None
